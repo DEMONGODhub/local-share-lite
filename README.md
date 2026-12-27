@@ -1,13 +1,58 @@
-# LocalShare Lite
+<h1 align="center">LocalShare Lite</h1>
+<p align="center"><b>v0.1.0</b> · Share a phone folder on your Wi-Fi, built for 4 GB phones with weak processors.</p>
 
-Light edition of [LocalShare](https://github.com/DEMONGODhub/local_share) for 4 GB phones with weak processors (e.g. Vivo Y21). Package `com.localshare.lite`, installs next to the full app.
+LocalShare Lite is the light edition of [LocalShare](https://github.com/DEMONGODhub/local_share). It turns a folder on your phone into a website that any browser on the same Wi-Fi can open. No internet, no cloud, no account.
 
-- Plain Android Views, no Compose, no libraries (zero dependencies).
-- Same Java server and guest web page as the full app. `lite/src/main/java/com/localshare/app/server` and `lite/src/main/assets/web` are copies of the full app's; refresh them when the full app changes (`SafFileSource.kt` too).
-- One shared folder, Low RAM mode on by default, games off.
-- Screens: Home (start/stop, address, password, folder), Files (browse, search, sort, rename, delete, copy link, upload), Settings.
+It is made for phones like the Vivo Y21: plain Android Views, no Compose and no libraries, so it starts fast and uses little memory. It installs next to the full app (`com.localshare.lite`).
 
-Build: open in Android Studio and run `lite`, or `./gradlew :lite:assembleDebug`.
-Look and flow: `prototype/index.html`. Plan: `PLAN.md`.
+## What it does
 
-Status: 0.1.0, not yet compiled.
+| Screen | What you can do |
+|---|---|
+| **Home** | Start and stop sharing, see the address, copy the link, set a password, choose the shared folder |
+| **Files** | Browse the folder, search, sort by name, size or type, rename, delete, copy a link, upload several files at once |
+| **Settings** | Low RAM mode, let guests upload, change the password |
+
+- Sharing keeps running with the screen off. The notification has a Stop button.
+- Guests open the address in any browser and get the same web page as the full app (files, video and music players, PDF and document viewers, chat, send inbox).
+- Low RAM mode is on by default: at most 3 guests at a time and lighter work. Games are off.
+- A name clash on upload adds "(1)" instead of overwriting.
+
+## How to use
+
+1. Install the app and open it.
+2. On **Home**, tap **Choose folder** and pick the folder to share.
+3. Tap **Start sharing**.
+4. On another device on the same Wi-Fi, open the address shown on Home.
+
+## Look
+
+Flat dark grey, thin outlines, all-caps monospace text, one yellow accent. No shadows, images or animation, so every screen is cheap to draw. You can try the design in a browser: open [`prototype/index.html`](prototype/index.html).
+
+## Build
+
+Open the folder in Android Studio and run the `lite` configuration, or:
+
+```
+./gradlew :lite:assembleDebug
+```
+
+Requirements: Android 5.0+ (minSdk 21), JDK 17.
+
+## Project layout
+
+- `lite/src/main/java/com/localshare/lite`: the app (`Lite.kt` state and server, `LiteService.kt` background sharing, `LiteActivity.kt` the three screens)
+- `lite/src/main/java/com/localshare/app`: `SafFileSource.kt` and the Java server, copied from the full app
+- `lite/src/main/assets/web`: the guest web page, copied from the full app
+- `PLAN.md`: the plan and open decisions
+- `prototype/`: clickable HTML prototype
+
+When the full app's server or web page changes, copy those folders over again.
+
+## Status
+
+Version 0.1.0 has not been compiled yet. If Gradle shows errors on the first build, please open an issue with the message.
+
+## Licence
+
+See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md).
