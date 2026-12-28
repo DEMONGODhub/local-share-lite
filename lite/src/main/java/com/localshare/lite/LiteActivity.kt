@@ -42,7 +42,7 @@ class LiteActivity : Activity() {
     private val LINE = Color.parseColor("#D8D6CF")
     private val DIM = Color.parseColor("#8B8A85")
     private val FG = Color.parseColor("#F1EFE8")
-    private val ACC = Color.parseColor("#FFD60A")
+    private val ACC = Color.parseColor("#F2503C")
     private val BAD = Color.parseColor("#F0745F")
 
     private val ui = Handler(Looper.getMainLooper())
@@ -113,7 +113,7 @@ class LiteActivity : Activity() {
         Lite.folders.forEach { f -> fb.addView(label("■ " + Lite.folderName(f), FG, 14f, false).apply { setAllCaps(false); setPadding(0, dp(10), 0, dp(10)); setOnClickListener { removeFolder(f) } }) }
         col.addView(fb)
         content.addView(android.widget.ScrollView(this).apply { addView(col) })
-        addBar(button(if (Lite.running) "STOP SHARING" else "START SHARING", true, if (Lite.running) BAD else ACC) {
+        addBar(button(if (Lite.running) "STOP SHARING" else "START SHARING", true, if (Lite.running) BAD else FG) {
             if (Lite.running) { Lite.stop(); LiteService.stop(this); draw() }
             else if (Lite.folders.isEmpty()) { toast("Add a folder first"); pickFolder() }
             else {
@@ -140,7 +140,7 @@ class LiteActivity : Activity() {
         else if (ps.isEmpty()) col.addView(label("NOBODY IS CONNECTED", DIM, 13f, false))
         ps.sortedBy { !it.pending }.forEachIndexed { i, p ->
             val r = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(if (p.pending) Color.parseColor("#3A3208") else ROW)
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(if (p.pending) Color.parseColor("#4A211C") else ROW)
                 setPadding(dp(10), dp(12), dp(10), dp(12)); minimumHeight = dp(48); isClickable = true
                 setOnClickListener { person(p) }
             }
@@ -349,7 +349,7 @@ class LiteActivity : Activity() {
 
     private fun style(v: TextView, c: Int) { v.setTextColor(c); (v.background as? GradientDrawable)?.setStroke(dp(1), c) }
 
-    private fun button(t: String, big: Boolean, c: Int = if (big) ACC else DIM, onClick: () -> Unit) = TextView(this).apply {
+    private fun button(t: String, big: Boolean, c: Int = if (big) FG else DIM, onClick: () -> Unit) = TextView(this).apply {
         text = t; setTextColor(c); textSize = 12f; typeface = Typeface.MONOSPACE; gravity = Gravity.CENTER; setAllCaps(true); setPadding(dp(8), dp(12), dp(8), dp(12)); minHeight = dp(48)
         background = GradientDrawable().apply { setStroke(dp(1), c); setColor(Color.TRANSPARENT) }
         isClickable = true; isFocusable = true; setOnClickListener { onClick() }

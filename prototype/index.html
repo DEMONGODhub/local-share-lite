@@ -3,7 +3,7 @@
 <meta name="claude:search" content="Clickable prototype of LocalShare Lite, a flat monospace file sharing app for low-end Android phones. Start sharing, browse folders, search, sort, rename, delete, upload and copy a link. Dark onyx and yellow, like a terminal leaderboard.">
 <style>
 /* Layout: one phone-width column. Top bar, one scrolling list, outlined bottom buttons. No shadows, no images, no animation. */
-:root{--bg:#141414;--row:#1d1c1a;--line:#d8d6cf;--dim:#8b8a85;--fg:#f1efe8;--acc:#ffd60a;--accbg:#3a3208;--bad:#f0745f;color-scheme:dark;--mono:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace}
+:root{--bg:#141414;--row:#1d1c1a;--line:#d8d6cf;--dim:#8b8a85;--fg:#f1efe8;--acc:#F2503C;--accbg:#4A211C;--bad:#f0745f;color-scheme:dark;--mono:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace}
 *{box-sizing:border-box}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.35 var(--mono);text-transform:uppercase;letter-spacing:.03em;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0}
@@ -34,7 +34,7 @@ main{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:
 .tools input{flex:1;min-width:0;background:var(--row);border:1px solid var(--line);padding:11px 10px}
 .bar{display:flex;gap:8px}
 .bar button{flex:1}
-.pri{border-color:var(--acc);color:var(--acc)}
+.pri{border-color:var(--fg);color:var(--fg)}
 .bad{border-color:var(--bad);color:var(--bad)}
 .act{border:0;border-top:1px solid var(--dim);text-align:left;display:flex;justify-content:space-between}
 .prev{background:var(--row);padding:10px;max-height:150px;overflow:auto;white-space:pre-wrap;text-transform:none;font-size:12px}

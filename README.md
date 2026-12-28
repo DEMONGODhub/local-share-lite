@@ -28,7 +28,7 @@ It is made for phones like the Vivo Y21: plain Android Views, no Compose and no 
 
 ## Look
 
-Flat dark grey, thin outlines, all-caps monospace text, one yellow accent. No shadows, images or animation, so every screen is cheap to draw. You can try the design in a browser: open [`prototype/index.html`](prototype/index.html).
+Flat dark grey, thin outlines, all-caps monospace text, one red accent, used only for what is selected or active. No shadows, images or animation, so every screen is cheap to draw. You can try the design in a browser: open [`prototype/index.html`](prototype/index.html).
 
 ## Build
 

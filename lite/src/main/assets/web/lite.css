@@ -1,5 +1,5 @@
 /* LocalShare Lite skin: flat, 1 px outlines, monospace, square corners, no shadows. Loaded after everything else so it only overrides looks. */
-:root{--r:0px;--shadow:none;--bg:#141414;--surface:#1D1C1A;--surface2:#262522;--outline:#D8D6CF;--muted:#8B8A85;--text:#F1EFE8;--mono:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace}
+:root{--primary:#F2503C!important;--primary-text:#F2503C!important;--onprimary:#fff!important;--accent:#F2503C!important;--r:0px;--shadow:none;--bg:#141414;--surface:#1D1C1A;--surface2:#262522;--outline:#D8D6CF;--muted:#8B8A85;--text:#F1EFE8;--mono:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace}
 html,body,button,input,select,textarea{font-family:var(--mono)!important}
 body{letter-spacing:.02em}
 *,*::before,*::after{border-radius:0!important;box-shadow:none!important}
@@ -9,7 +9,11 @@ body{letter-spacing:.02em}
 .card .name,.name,.thumb,input,textarea{text-transform:none}
 .card{background:var(--surface);border-color:#3a3935}
 .card.picked{outline:2px solid var(--primary)}
-.btn.pri{background:none;color:var(--primary-text);border:1px solid var(--primary)}
+.btn.pri{background:none;color:var(--text);border:1px solid var(--text)}
 .btn.dng{background:none;color:var(--danger);border:1px solid var(--danger)}
-@media (hover:hover){.btn.pri:hover{background:var(--primary);color:#000}.card:hover{border-color:var(--primary)!important;transform:none!important}}
+@media (hover:hover){.btn.pri:hover{background:var(--text);color:var(--bg)}.card:hover{border-color:var(--primary)!important;transform:none!important}}
 .dlg>div{background:var(--bg)}
+/* the one place red is used: what is selected or active, like the highlighted row on arena.ai */
+.card.picked,.nav.on,.nav.sel,.nav[aria-current],.sdi.on{background:#4A211C!important;color:var(--primary-text)!important}
+.card.picked{outline:1px solid var(--primary)}
+a{color:var(--text)}
