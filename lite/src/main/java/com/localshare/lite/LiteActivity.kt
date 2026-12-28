@@ -50,7 +50,7 @@ class LiteActivity : Activity() {
     private lateinit var content: FrameLayout
     private lateinit var bar: LinearLayout
     private lateinit var tabs: List<TextView>
-    private var screen = 0 // 0 home, 1 files, 2 settings
+    private var screen = 0 // 0 home, 1 files, 2 devices, 3 settings
 
     private val path = ArrayList<String>()
     private var all: List<FileSource.Entry> = emptyList()
@@ -61,7 +61,7 @@ class LiteActivity : Activity() {
     private var loadedFor: List<String>? = null // the folder `all` belongs to, so an empty folder is not reloaded forever
 
     private val tick = object : Runnable {
-        override fun run() { if (screen == 0) draw(); ui.postDelayed(this, 2500) }
+        override fun run() { if (screen == 0 || screen == 2) draw(); ui.postDelayed(this, 2500) }
     }
 
     override fun onCreate(b: Bundle?) {
@@ -76,7 +76,7 @@ class LiteActivity : Activity() {
         title2 = label("", DIM, 12f, false).also { root.addView(it) }
         root.addView(View(this).apply { setBackgroundColor(LINE) }, LinearLayout.LayoutParams(-1, 1).apply { topMargin = dp(10); bottomMargin = dp(10) })
         val tr = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        tabs = listOf("HOME", "FILES", "SETTINGS").mapIndexed { i, t -> button(t, false) { show(i) }.also { v -> tr.addView(v, LinearLayout.LayoutParams(0, -2, 1f).apply { if (i > 0) leftMargin = dp(8) }) } }
+        tabs = listOf("HOME", "FILES", "PEOPLE", "SETTINGS").mapIndexed { i, t -> button(t, false) { show(i) }.also { v -> tr.addView(v, LinearLayout.LayoutParams(0, -2, 1f).apply { if (i > 0) leftMargin = dp(8) }) } }
         root.addView(tr, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
         content = FrameLayout(this)
         root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -101,27 +101,69 @@ class LiteActivity : Activity() {
         title2.setTextColor(if (Lite.running) ACC else BAD)
         tabs.forEachIndexed { i, t -> style(t, if (i == screen) ACC else DIM) }
         content.removeAllViews(); bar.removeAllViews()
-        when (screen) { 0 -> home(urls); 1 -> files(); else -> settings() }
+        when (screen) { 0 -> home(urls); 1 -> files(); 2 -> people(); else -> settings() }
     }
 
     private fun home(urls: List<String>) {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(box("ADDRESS", if (Lite.running) urls.firstOrNull() ?: "Connect to Wi-Fi or turn on hotspot" else "Off", "Open it in a browser on the same Wi-Fi"))
+        Lite.error?.let { if (!Lite.running) col.addView(box("PROBLEM", it, "")) }
         col.addView(box("PASSWORD", Lite.password.ifEmpty { "None" }, ""))
-        col.addView(box("SHARED FOLDER", Lite.folderName().ifEmpty { "Not chosen" }, ""))
-        content.addView(col)
+        val fb = box("SHARED FOLDERS", if (Lite.folders.isEmpty()) "None yet. Tap ADD FOLDER." else "", if (Lite.folders.isEmpty()) "" else "Tap a folder to stop sharing it")
+        Lite.folders.forEach { f -> fb.addView(label("■ " + Lite.folderName(f), FG, 14f, false).apply { setAllCaps(false); setPadding(0, dp(10), 0, dp(10)); setOnClickListener { removeFolder(f) } }) }
+        col.addView(fb)
+        content.addView(android.widget.ScrollView(this).apply { addView(col) })
         addBar(button(if (Lite.running) "STOP SHARING" else "START SHARING", true, if (Lite.running) BAD else ACC) {
-            if (Lite.running) LiteService.stop(this) else if (Lite.folder == null) pickFolder() else LiteService.start(this)
-            ui.postDelayed({ draw() }, 700); ui.postDelayed({ draw() }, 1800)
+            if (Lite.running) { Lite.stop(); LiteService.stop(this); draw() }
+            else if (Lite.folders.isEmpty()) { toast("Add a folder first"); pickFolder() }
+            else {
+                // Start the server right here so the result shows at once; the service only keeps it alive with the screen off.
+                val err = Lite.start()
+                if (err != null) toast(err) else try { LiteService.start(this) } catch (e: Exception) { toast("Sharing is on, but Android would not keep it running in the background") }
+                draw()
+            }
         })
-        addBar(button("CHOOSE FOLDER", false) { pickFolder() })
+        addBar(button("ADD FOLDER", false) { pickFolder() })
         if (Lite.running && urls.isNotEmpty()) addBar(button("COPY LINK", false) { copy(urls[0]) })
     }
 
-    private fun files() {
-        if (Lite.folder == null) { content.addView(label("CHOOSE A FOLDER ON HOME FIRST", DIM, 13f, false)); return }
+    private fun removeFolder(f: String) {
+        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle("STOP SHARING " + Lite.folderName(f).uppercase() + "?").setMessage("Your files stay on the phone.")
+            .setPositiveButton("STOP SHARING") { _, _ -> Lite.removeFolder(f); path.clear(); loadedFor = null; draw() }
+            .setNegativeButton("CANCEL", null).show()
+    }
+
+    private fun people() {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(label("/" + (listOf(Lite.folderName()) + path).joinToString("/"), DIM, 12f, false))
+        val ps = Lite.people()
+        if (!Lite.running) col.addView(label("START SHARING TO SEE WHO CONNECTS", DIM, 13f, false))
+        else if (ps.isEmpty()) col.addView(label("NOBODY IS CONNECTED", DIM, 13f, false))
+        ps.sortedBy { !it.pending }.forEachIndexed { i, p ->
+            val r = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(if (p.pending) Color.parseColor("#3A3208") else ROW)
+                setPadding(dp(10), dp(12), dp(10), dp(12)); minimumHeight = dp(48); isClickable = true
+                setOnClickListener { person(p) }
+            }
+            r.addView(label("%02d".format(i + 1), DIM, 12f, false), LinearLayout.LayoutParams(dp(30), -2))
+            r.addView(label(p.name, if (p.pending) ACC else FG, 14f, false).apply { setAllCaps(false); setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, -2, 1f))
+            r.addView(label(if (p.pending) "WAITING" else p.ip, DIM, 12f, false).apply { setAllCaps(false) })
+            col.addView(r, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(2) })
+        }
+        content.addView(android.widget.ScrollView(this).apply { addView(col) })
+        addBar(button("DONE", true) { show(0) })
+    }
+
+    private fun person(p: com.localshare.app.server.MiniServer.SessionInfo) {
+        val b = AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle(p.name)
+        if (p.pending) b.setMessage("Wants to join.").setPositiveButton("ALLOW") { _, _ -> Lite.answer(p.id, true); draw() }.setNegativeButton("DENY") { _, _ -> Lite.answer(p.id, false); draw() }
+        else b.setMessage(p.ip).setPositiveButton("KICK OUT") { _, _ -> Lite.kick(p.id); draw() }.setNegativeButton("CANCEL", null)
+        b.show()
+    }
+
+    private fun files() {
+        if (Lite.files() == null) { content.addView(label("ADD A FOLDER ON HOME FIRST", DIM, 13f, false)); return }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(label("/" + path.joinToString("/"), DIM, 12f, false).apply { setAllCaps(false) })
         val tools = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val q = EditText(this).apply {
             setText(query); hint = "SEARCH"; setHintTextColor(DIM); setTextColor(FG); setSingleLine(); typeface = Typeface.MONOSPACE
@@ -158,7 +200,7 @@ class LiteActivity : Activity() {
         col.addView(lv, LinearLayout.LayoutParams(-1, 0, 1f))
         col.addView(label(if (note.isNotEmpty()) note else "${shown.size} OF ${all.size} ITEMS", DIM, 12f, false), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         content.addView(col)
-        addBar(button("↑ UP FOLDER", false) { if (path.isNotEmpty()) { path.removeAt(path.size - 1); query = ""; load() } else toast("Already at the top") })
+        addBar(button("↑ UP", false) { if (path.isNotEmpty()) { path.removeAt(path.size - 1); query = ""; load() } else toast("Already at the top") })
         addBar(button("UPLOAD ↑", true) { pickFiles() })
         if (loadedFor != path) load()
     }
@@ -173,23 +215,29 @@ class LiteActivity : Activity() {
             r.addView(button(if (get()) "ON" else "OFF", false, if (get()) ACC else LINE) { set(!get()); draw() }, LinearLayout.LayoutParams(dp(72), dp(44)))
             col.addView(r)
         }
+        fun field(name: String, hint: String, value: String, numeric: Boolean, width: Int, set: (String) -> Unit) {
+            val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(8), 0, dp(8)) }
+            val t = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            t.addView(label(name, FG, 14f, false)); t.addView(label(hint, DIM, 12f, false))
+            r.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
+            r.addView(EditText(this).apply {
+                setText(value); setTextColor(FG); typeface = Typeface.MONOSPACE; textSize = 14f; setSingleLine(); setBackgroundColor(ROW); setPadding(dp(10), dp(10), dp(10), dp(10))
+                if (numeric) inputType = InputType.TYPE_CLASS_NUMBER
+                addTextChangedListener(object : TextWatcher {
+                    override fun afterTextChanged(s: Editable?) { set(s.toString()) }
+                    override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                    override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                })
+            }, LinearLayout.LayoutParams(dp(width), dp(46)))
+            col.addView(r)
+        }
         sw("LOW RAM MODE", "Fewer connections, smaller buffers", { Lite.lowRam }, { Lite.lowRam = it })
-        sw("GUESTS CAN UPLOAD", "Others may add files to your folder", { Lite.guestUploads }, { Lite.guestUploads = it })
-        val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(8), 0, dp(8)) }
-        val t = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        t.addView(label("PASSWORD", FG, 14f, false)); t.addView(label("Guests type it to join", DIM, 12f, false))
-        r.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
-        r.addView(EditText(this).apply {
-            setText(Lite.password); setTextColor(FG); typeface = Typeface.MONOSPACE; textSize = 14f; setSingleLine(); setBackgroundColor(ROW); setPadding(dp(10), dp(10), dp(10), dp(10))
-            addTextChangedListener(object : TextWatcher {
-                override fun afterTextChanged(s: Editable?) { Lite.password = s.toString() }
-                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-            })
-        }, LinearLayout.LayoutParams(dp(120), dp(46)))
-        col.addView(r)
-        col.addView(label("VERSION 0.1.0", DIM, 12f, false), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
-        content.addView(col)
+        sw("GUESTS CAN UPLOAD", "Others may add files to your folders", { Lite.guestUploads }, { Lite.guestUploads = it })
+        sw("ASK BEFORE JOINING", "You allow each new device on the People tab", { Lite.askToJoin }, { Lite.askToJoin = it })
+        field("PASSWORD", "Guests type it to join", Lite.password, false, 120) { Lite.password = it }
+        field("PORT", "Takes effect the next time you start", Lite.port.toString(), true, 96) { v -> v.toIntOrNull()?.takeIf { it in 1024..65535 }?.let { Lite.port = it } }
+        col.addView(label("VERSION 0.2.0", DIM, 12f, false), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        content.addView(android.widget.ScrollView(this).apply { addView(col) })
         addBar(button("DONE", true) { show(0) })
     }
 
@@ -214,7 +262,7 @@ class LiteActivity : Activity() {
     }
 
     private fun actions(e: FileSource.Entry) {
-        val link = (Lite.urls().firstOrNull() ?: "http://this-phone:" + Lite.PORT) + "/#/" + (listOf(Lite.mount) + path + e.name).joinToString("/") { Uri.encode(it) }
+        val link = (Lite.urls().firstOrNull() ?: "http://this-phone:" + Lite.port) + "/#/" + (path + e.name).joinToString("/") { Uri.encode(it) }
         AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle(e.name)
             .setItems(arrayOf("COPY LINK", "RENAME", "DELETE")) { _, w ->
                 when (w) { 0 -> copy(link); 1 -> rename(e); else -> delete(e) }
@@ -250,7 +298,8 @@ class LiteActivity : Activity() {
     private fun pickFolder() = startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), 1)
 
     private fun pickFiles() {
-        if (Lite.files() == null) return toast("Choose a folder first")
+        if (Lite.files() == null) return toast("Add a folder first")
+        if (path.isEmpty()) return toast("Open a folder first, then upload into it")
         startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), 2)
     }
 
@@ -262,7 +311,8 @@ class LiteActivity : Activity() {
             val u = d.data ?: return
             try { contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (e: Exception) { }
             path.clear(); all = emptyList(); note = ""; loadedFor = null
-            Lite.folder = u.toString()
+            Lite.addFolder(u.toString())
+            toast("Folder added")
             draw()
         } else if (req == 2) {
             val uris = ArrayList<Uri>()
@@ -300,7 +350,7 @@ class LiteActivity : Activity() {
     private fun style(v: TextView, c: Int) { v.setTextColor(c); (v.background as? GradientDrawable)?.setStroke(dp(1), c) }
 
     private fun button(t: String, big: Boolean, c: Int = if (big) ACC else DIM, onClick: () -> Unit) = TextView(this).apply {
-        text = t; setTextColor(c); textSize = 13f; typeface = Typeface.MONOSPACE; gravity = Gravity.CENTER; setAllCaps(true); setPadding(dp(8), dp(12), dp(8), dp(12)); minHeight = dp(48)
+        text = t; setTextColor(c); textSize = 12f; typeface = Typeface.MONOSPACE; gravity = Gravity.CENTER; setAllCaps(true); setPadding(dp(8), dp(12), dp(8), dp(12)); minHeight = dp(48)
         background = GradientDrawable().apply { setStroke(dp(1), c); setColor(Color.TRANSPARENT) }
         isClickable = true; isFocusable = true; setOnClickListener { onClick() }
     }

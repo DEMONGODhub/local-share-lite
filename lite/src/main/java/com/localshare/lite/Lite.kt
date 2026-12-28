@@ -16,32 +16,70 @@ import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.util.Collections
 
-/** The whole state of the app in one place: the server, the shared folder and four settings. */
+/** The whole state of the app in one place: the server, the shared folders and a few settings. */
 object Lite {
     private lateinit var app: Context
     private lateinit var sp: SharedPreferences
     private val cfg = ServerConfig()
     @Volatile private var server: MiniServer? = null
-    @Volatile var fs: SafFileSource? = null
-        private set
+    private val srcCache = HashMap<String, SafFileSource>() // one source per folder, so the server and the Files screen share caches
+    private val names = HashMap<String, String>()
+    @Volatile private var comp: FileSource? = null
     private var ready = false
+
+    /** The last reason sharing could not start (shown on Home). */
+    @Volatile var error: String? = null
 
     fun init(c: Context) {
         if (ready) return
         ready = true
         app = c.applicationContext
         sp = app.getSharedPreferences("lite", Context.MODE_PRIVATE)
+        sp.getString("folder", null)?.let { old -> // 0.1.0 kept a single folder
+            if (!sp.contains("folders")) sp.edit().putString("folders", old).apply()
+            sp.edit().remove("folder").apply()
+        }
         cfg.password = password
         cfg.lowRam = lowRam
         cfg.reduceLoad = lowRam
         cfg.maxClients = if (lowRam) 3 else 5
         cfg.allowUploads = guestUploads
+        cfg.askToJoin = askToJoin
         cfg.gameEnabled = false // games are heavy and are not part of Lite
     }
 
-    var folder: String?
-        get() = sp.getString("folder", null)
-        set(v) { sp.edit().putString("folder", v).apply(); fs = null; server?.setFileSource(source()) }
+    // ---- folders ----
+
+    var folders: List<String>
+        get() = (sp.getString("folders", "") ?: "").split('\n').filter { it.isNotEmpty() }
+        private set(v) { sp.edit().putString("folders", v.joinToString("\n")).apply() }
+
+    fun addFolder(uri: String) { if (uri !in folders) { folders = folders + uri; changed() } }
+    fun removeFolder(uri: String) { folders = folders - uri; srcCache.remove(uri); changed() }
+
+    private fun changed() { comp = null; files()?.let { server?.setFileSource(it) } }
+
+    fun folderName(uri: String): String = names.getOrPut(uri) {
+        try {
+            val t = Uri.parse(uri)
+            val doc = DocumentsContract.buildDocumentUriUsingTree(t, DocumentsContract.getTreeDocumentId(t))
+            app.contentResolver.query(doc, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "Folder"
+        } catch (e: Exception) { "Folder" }
+    }
+
+    /** What guests see and what the Files screen browses: one top-level entry per shared folder. Null when nothing is shared yet. */
+    @Synchronized
+    fun files(): FileSource? {
+        if (folders.isEmpty()) return null
+        comp?.let { return it }
+        val used = HashSet<String>()
+        val m = LinkedHashMap<String, FileSource>()
+        for (f in folders) m[CompositeFileSource.mountName(folderName(f), used)] = srcCache.getOrPut(f) { SafFileSource(app, Uri.parse(f)) }
+        return CompositeFileSource(m).also { comp = it }
+    }
+
+    // ---- settings ----
+
     var password: String
         get() = sp.getString("pw", "") ?: ""
         set(v) { sp.edit().putString("pw", v).apply(); cfg.password = v }
@@ -51,53 +89,43 @@ object Lite {
     var guestUploads: Boolean
         get() = sp.getBoolean("up", false)
         set(v) { sp.edit().putBoolean("up", v).apply(); cfg.allowUploads = v }
+    var askToJoin: Boolean
+        get() = sp.getBoolean("ask", false)
+        set(v) { sp.edit().putBoolean("ask", v).apply(); cfg.askToJoin = v }
+    var port: Int
+        get() = sp.getInt("port", 8080)
+        set(v) { sp.edit().putInt("port", v).apply() } // used the next time sharing starts
+
+    // ---- running ----
 
     val running get() = server != null
 
-    /** Name guests see for the shared folder (also the first part of every link). */
-    var mount = "Folder"
-        private set
-
-    private fun displayName(tree: Uri): String = try {
-        val doc = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-        app.contentResolver.query(doc, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "Folder"
-    } catch (e: Exception) { "Folder" }
-
-    fun folderName(): String = folder?.let { displayName(Uri.parse(it)) } ?: ""
-
-    /** The shared folder, one instance for the server and the Files screen so they never disagree. */
-    fun files(): SafFileSource? {
-        val f = folder ?: return null
-        return fs ?: SafFileSource(app, Uri.parse(f)).also { fs = it }
-    }
-
-    private fun source(): FileSource {
-        val f = Uri.parse(folder ?: throw IOException("No folder chosen"))
-        val s = files()!!
-        mount = CompositeFileSource.mountName(displayName(f), HashSet())
-        return CompositeFileSource(linkedMapOf<String, FileSource>(mount to s))
-    }
-
-    /** @return an error message, or null when sharing started. */
+    /** @return an error message, or null when sharing is on. */
     @Synchronized
     fun start(): String? {
         if (server != null) return null
-        if (folder == null) return "Choose a folder first"
+        val src = files() ?: return "Add a folder first".also { error = it }
         return try {
-            val s = MiniServer(cfg, source(), AssetProvider { name ->
+            val s = MiniServer(cfg, src, AssetProvider { name ->
                 try { app.assets.open("web/$name").use { it.readBytes() } } catch (e: IOException) { null }
             })
             s.setInbox(File(app.filesDir, "Received").also { it.mkdirs() })
-            s.start(PORT)
+            s.start(port)
             server = s
+            error = null
             null
-        } catch (e: Exception) { "Could not start on port $PORT: ${e.message}" }
+        } catch (e: Exception) { ("Could not start on port $port: ${e.message}").also { error = it } }
     }
 
     @Synchronized
     fun stop() { server?.stop(); server = null }
 
     fun trim() { server?.trimMemory() }
+
+    /** People connected now (and those waiting to be let in). */
+    fun people(): List<MiniServer.SessionInfo> = server?.sessions() ?: emptyList()
+    fun kick(id: String) { server?.kick(id) }
+    fun answer(id: String, allow: Boolean) { server?.approve(id, allow) }
 
     fun urls(): List<String> {
         val p = server?.port() ?: return emptyList()
@@ -112,6 +140,4 @@ object Lite {
             .filter { it is Inet4Address && it.isSiteLocalAddress }
             .mapNotNull { it.hostAddress }
     } catch (e: Exception) { emptyList() }
-
-    const val PORT = 8080
 }
